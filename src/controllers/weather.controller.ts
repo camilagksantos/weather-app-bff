@@ -1,13 +1,13 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response } from 'express';
 import { weatherService } from '../services/weather.service';
-import { WeatherQuery } from '../types/weather.types';
-import logger from '../config/logger.config';
 import { ApiResponse } from '../utils/api-response.util';
+import logger from '../config/logger.config';
+import { WeatherQuery } from '../types/weather.types';
 
-export class WeatherController {
-  async getCurrentWeather(req: Request, res: Response, next: NextFunction): Promise<void> {
+class WeatherController {
+  async getCurrentWeather(req: Request, res: Response): Promise<void> {
     try {
-      const { city, units } = req.query as Partial<WeatherQuery>;
+      const { city } = req.query as Partial<WeatherQuery>;
 
       if (!city) {
         res.status(400).json(
@@ -16,31 +16,26 @@ export class WeatherController {
         return;
       }
 
-      logger.info(`Weather request received for city: ${city}`);
+      logger.info(`Weather request for city: ${city}`);
 
-      const { data, cached } = await weatherService.getCurrentWeather({
-        city,
-        units: units || 'metric',
+      const result = await weatherService.getCurrentWeather({
+        city: city as string,
       });
 
-      // Retornar apenas os dados, sem wrapper
-      res.status(200).json(data);
+      res.json(
+        ApiResponse.success(result.data, 'Weather data retrieved successfully', {
+          cached: result.cached,
+        })
+      );
     } catch (error) {
-      next(error);
-    }
-  }
+      logger.error('Error in getCurrentWeather controller:', error);
 
-  async healthCheck(req: Request, res: Response): Promise<void> {
-    res.status(200).json(
-      ApiResponse.success(
-        {
-          status: 'healthy',
-          timestamp: new Date().toISOString(),
-          uptime: process.uptime(),
-        },
-        'Service is healthy'
-      )
-    );
+      const errorMessage = error instanceof Error ? error.message : 'Failed to fetch weather data';
+
+      res.status(500).json(
+        ApiResponse.error(errorMessage, 500)
+      );
+    }
   }
 }
 

@@ -5,17 +5,15 @@ import { cacheService } from './cache.service';
 import { WeatherData, WeatherQuery } from '../types/weather.types';
 
 class WeatherService {
-  private readonly apiUrl: string;
-  private readonly apiKey: string;
+  private readonly javaBackendUrl: string;
 
   constructor() {
-    this.apiUrl = config.weatherApiUrl;
-    this.apiKey = config.weatherApiKey;
+    this.javaBackendUrl = config.javaBackendUrl;
   }
 
   async getCurrentWeather(query: WeatherQuery): Promise<{ data: WeatherData; cached: boolean }> {
-    const { city, units = 'metric' } = query;
-    const cacheKey = `weather:${city.toLowerCase()}:${units}`;
+    const { city } = query;
+    const cacheKey = `weather:${city.toLowerCase()}`;
 
     const cachedData = cacheService.get<WeatherData>(cacheKey);
     if (cachedData) {
@@ -24,21 +22,22 @@ class WeatherService {
     }
 
     try {
-      logger.info(`Fetching weather data for ${city} from OpenWeatherMap API`);
+      logger.info(`Fetching weather data for ${city} from Java Backend`);
 
-      const response = await axios.get<WeatherData>(`${this.apiUrl}/weather`, {
-        params: {
-          q: city,
-          appid: this.apiKey,
-          units,
-        },
-        timeout: 5000,
-      });
+      const response = await axios.get<{ data: WeatherData }>(
+        `${this.javaBackendUrl}/weather`,
+        {
+          params: {
+            city,
+          },
+          timeout: 5000,
+        }
+      );
 
-      const weatherData = response.data;
+      const weatherData = response.data.data;
       cacheService.set(cacheKey, weatherData);
 
-      logger.info(`Successfully fetched weather data for ${city}`);
+      logger.info(`Successfully fetched weather data for ${city} from Java Backend`);
       return { data: weatherData, cached: false };
     } catch (error) {
       this.handleApiError(error as AxiosError, city);
@@ -49,7 +48,7 @@ class WeatherService {
   private handleApiError(error: AxiosError, city: string): void {
     if (error.response) {
       const status = error.response.status;
-      logger.error(`OpenWeatherMap API error for ${city}:`, {
+      logger.error(`Java Backend error for ${city}:`, {
         status,
         data: error.response.data,
       });
@@ -57,16 +56,16 @@ class WeatherService {
       switch (status) {
         case 404:
           throw new Error(`City "${city}" not found`);
-        case 401:
-          throw new Error('Invalid API key');
-        case 429:
-          throw new Error('Rate limit exceeded');
+        case 400:
+          throw new Error('Bad request to Java Backend');
+        case 500:
+          throw new Error('Java Backend internal error');
         default:
-          throw new Error(`API error: ${status}`);
+          throw new Error(`Java Backend error: ${status}`);
       }
     } else if (error.request) {
-      logger.error(`Network error for ${city}:`, error.message);
-      throw new Error('Network error: Unable to reach weather service');
+      logger.error(`Network error connecting to Java Backend for ${city}:`, error.message);
+      throw new Error('Unable to reach Java Backend');
     } else {
       logger.error(`Unexpected error for ${city}:`, error.message);
       throw new Error('Unexpected error occurred');

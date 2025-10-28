@@ -4,7 +4,6 @@ import { ApiResponse } from '../utils/api-response.util';
 
 const weatherQuerySchema = Joi.object({
   city: Joi.string().required().min(2).max(100).trim(),
-  units: Joi.string().valid('metric', 'imperial').optional(),
 });
 
 export const validateWeatherQuery = (
